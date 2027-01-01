@@ -24,7 +24,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -35,7 +34,10 @@ class ScreenAgentService : AccessibilityService() {
     private var pillView: View? = null
     private var windowManager: WindowManager? = null
     private var speechRecognizer: SpeechRecognizer? = null
+    private var wakeRecognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
+    private var isWakeListeningEnabled = true
+    private var isTaskActive = false
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -44,9 +46,10 @@ class ScreenAgentService : AccessibilityService() {
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 tts?.language = Locale.getDefault()
-                tts?.setSpeechRate(1.1f)
+                tts?.setSpeechRate(1.15f)
             }
         }
+        startWakeWordListener()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -59,6 +62,8 @@ class ScreenAgentService : AccessibilityService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        isWakeListeningEnabled = false
+        stopWakeWordListener()
         stopTaskAndHidePill()
         tts?.shutdown()
         tts = null
@@ -71,22 +76,121 @@ class ScreenAgentService : AccessibilityService() {
         }
     }
 
+    private fun startWakeWordListener() {
+        if (!isWakeListeningEnabled || isTaskActive) return
+        stopWakeWordListener()
+
+        try {
+            wakeRecognizer = createOnDeviceRecognizerOrNotify()?.apply {
+                setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) {}
+                    override fun onBeginningOfSpeech() {}
+                    override fun onRmsChanged(rmsdB: Float) {}
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+                    override fun onEndOfSpeech() {}
+
+                    override fun onError(error: Int) {
+                        if (isWakeListeningEnabled && !isTaskActive) {
+                            startWakeWordListener()
+                        }
+                    }
+
+                    override fun onResults(results: Bundle?) {
+                        val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+                        val heard = matches.firstOrNull()?.lowercase(Locale.getDefault()).orEmpty()
+                        if (containsWakeWord(heard)) {
+                            val command = stripWakeWord(heard)
+                            stopWakeWordListener()
+                            val apiKey = SecureKeyStore(this@ScreenAgentService).getApiKey()
+                            if (command.isNotBlank() && apiKey != null) {
+                                startTask(command, apiKey)
+                            } else {
+                                startVoiceListening()
+                            }
+                        } else if (isWakeListeningEnabled && !isTaskActive) {
+                            startWakeWordListener()
+                        }
+                    }
+
+                    override fun onPartialResults(partialResults: Bundle?) {
+                        val heard = partialResults
+                            ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            ?.firstOrNull()
+                            ?.lowercase(Locale.getDefault())
+                            .orEmpty()
+                        if (containsWakeWord(heard)) {
+                            val command = stripWakeWord(heard)
+                            if (command.isBlank()) {
+                                stopWakeWordListener()
+                                startVoiceListening()
+                            }
+                        }
+                    }
+
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                })
+            }
+
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            }
+            wakeRecognizer?.startListening(intent)
+        } catch (_: Exception) {}
+    }
+
+    
+    private fun createOnDeviceRecognizerOrNotify(): SpeechRecognizer? {
+        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+        ) {
+            SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+        } else {
+            val msg = "On-device Google speech model not installed"
+            showPill(msg)
+            speak(msg)
+            null
+        }
+    }
+
+    private fun stopWakeWordListener() {
+        try {
+            wakeRecognizer?.stopListening()
+            wakeRecognizer?.destroy()
+        } catch (_: Exception) {}
+        wakeRecognizer = null
+    }
+
+    private fun containsWakeWord(text: String): Boolean {
+        return text.contains("hey click") || text == "click" || text.startsWith("click ")
+    }
+
+    private fun stripWakeWord(text: String): String {
+        return text
+            .replace("hey click", "")
+            .removePrefix("click")
+            .trim()
+    }
+
     fun startVoiceListening() {
+        isTaskActive = true
+        stopWakeWordListener()
+
         val apiKey = SecureKeyStore(this).getApiKey()
         if (apiKey == null) {
             showPill("Save Gemini API key in Click first")
             speak("Save your Gemini API key in Click first")
-            serviceScope.launch {
-                delay(2200)
-                hidePill()
-            }
+            hidePill()
+            isTaskActive = false
+            startWakeWordListener()
             return
         }
 
         showPill("Listening...")
         stopSpeech()
 
-        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
+        speechRecognizer = createOnDeviceRecognizerOrNotify()?.apply {
             setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
                     updatePill("Listening...")
@@ -99,10 +203,9 @@ class ScreenAgentService : AccessibilityService() {
                 }
                 override fun onError(error: Int) {
                     updatePill("Didn't catch that")
-                    serviceScope.launch {
-                        delay(1500)
-                        hidePill()
-                    }
+                    hidePill()
+                    isTaskActive = false
+                    startWakeWordListener()
                 }
                 override fun onResults(results: Bundle?) {
                     val spoken = results
@@ -111,6 +214,8 @@ class ScreenAgentService : AccessibilityService() {
                         ?.trim()
                     if (spoken.isNullOrEmpty()) {
                         hidePill()
+                        isTaskActive = false
+                        startWakeWordListener()
                     } else {
                         startTask(spoken, apiKey)
                     }
@@ -134,6 +239,8 @@ class ScreenAgentService : AccessibilityService() {
 
     fun startTask(goal: String, apiKey: String) {
         currentJob?.cancel()
+        isTaskActive = true
+        stopWakeWordListener()
         showPill(goal)
         val client = GeminiClient(apiKey)
         val history = mutableListOf<String>()
@@ -148,59 +255,39 @@ class ScreenAgentService : AccessibilityService() {
                 updatePill(statusText)
                 speak(statusText)
 
-                val waitMs = when (action.action) {
+                when (action.action) {
                     "open_app" -> {
                         if (!openAppByName(action.appName ?: action.targetText.orEmpty())) {
                             updatePill("App not found")
                             speak("App not found")
                         }
-                        650L
                     }
-                    "web_search" -> {
-                        performWebSearch(action.query ?: action.inputText ?: goal)
-                        600L
-                    }
-                    "open_settings" -> {
-                        openSettingsScreen(action.targetText ?: "settings")
-                        550L
-                    }
-                    "tap" -> {
-                        performTap(action)
-                        300L
-                    }
+                    "web_search" -> performWebSearch(action.query ?: action.inputText ?: goal)
+                    "open_settings" -> openSettingsScreen(action.targetText ?: "settings")
+                    "tap" -> performTap(action)
                     "type" -> {
                         if (action.x != null && action.y != null && action.x > 0 && action.y > 0) {
                             performTap(action)
-                            delay(150)
                         }
                         performType(action.inputText.orEmpty())
-                        250L
                     }
-                    "scroll" -> {
-                        performScroll(action.direction ?: "down")
-                        350L
-                    }
-                    "back" -> {
-                        performGlobalAction(GLOBAL_ACTION_BACK)
-                        300L
-                    }
-                    "home" -> {
-                        performGlobalAction(GLOBAL_ACTION_HOME)
-                        350L
-                    }
-                    "wait" -> 450L
+                    "scroll" -> performScroll(action.direction ?: "down")
+                    "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
+                    "home" -> performGlobalAction(GLOBAL_ACTION_HOME)
+                    "wait" -> { /* 0ms artificial delay */ }
                     "done" -> {
                         updatePill("Done")
                         speak(action.reason.ifBlank { "Done" })
-                        delay(800)
                         hidePill()
+                        isTaskActive = false
+                        startWakeWordListener()
                         return@launch
                     }
-                    else -> 250L
                 }
-                delay(waitMs)
             }
             hidePill()
+            isTaskActive = false
+            startWakeWordListener()
         }
     }
 
@@ -210,6 +297,8 @@ class ScreenAgentService : AccessibilityService() {
         stopSpeech()
         tts?.stop()
         hidePill()
+        isTaskActive = false
+        startWakeWordListener()
     }
 
     private fun stopSpeech() {
@@ -337,7 +426,7 @@ class ScreenAgentService : AccessibilityService() {
         if (x <= 0 || y <= 0) return false
         val path = Path().apply { moveTo(x.toFloat(), y.toFloat()) }
         val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, 80))
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 50))
             .build()
         return dispatchGesture(gesture, null, null)
     }
@@ -373,7 +462,7 @@ class ScreenAgentService : AccessibilityService() {
             lineTo(cx, endY)
         }
         val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, 320))
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 180))
             .build()
         dispatchGesture(gesture, null, null)
     }

@@ -19,3 +19,7 @@
 
 ## Automated Debug APK Build
 Push to `main` on GitHub to trigger `.github/workflows/build-apk.yml` (JDK 17, Gradle 8.9, AGP 8.7.2).
+
+## On-Device Speech Recognition (v6)
+- Uses Android's built-in **On-Device Google SpeechRecognizer** (`SpeechRecognizer.createOnDeviceSpeechRecognizer`, Android 12+ / API 31+) for zero-network-latency wake word (`"Hey Click"`) and command capture.
+- No cloud fallback is configured. If the device does not have Google's on-device speech pack downloaded, Click notifies you on the floating pill instead of routing audio to the cloud.

@@ -1,0 +1,39 @@
+@import "tailwindcss";
+
+:root {
+  --click-alabaster: #ece5df;
+  --click-card: #f5efea;
+  --click-border: #d6c9bd;
+  --click-umber: #896b4f;
+  --click-burgundy: #702930;
+  --click-burgundy-hover: #5c2026;
+  --click-burgundy-tint: #f1e1e3;
+  --click-ink: #2b1d16;
+  --click-ink-secondary: #6a5340;
+  --click-on-burgundy: #faf6f2;
+}
+
+@layer base {
+  html {
+    font-family: "DM Sans", system-ui, -apple-system, sans-serif;
+    background-color: var(--click-alabaster);
+    color: var(--click-ink);
+    scroll-behavior: smooth;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
