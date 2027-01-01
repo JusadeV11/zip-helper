@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Core Palette (Green Excluded) -->
+    <color name="click_alabaster">#ECE5DF</color>
+    <color name="click_umber">#896B4F</color>
+    <color name="click_burgundy">#702930</color>
+
+    <!-- Stepped Opaque Surfaces & Ink -->
+    <color name="click_surface_card">#F5EFEA</color>
+    <color name="click_surface_input">#ECE5DF</color>
+    <color name="click_border_subtle">#D6C9BD</color>
+    <color name="click_ink_primary">#2B1D16</color>
+    <color name="click_ink_secondary">#6A5340</color>
+    <color name="click_burgundy_tint">#F1E1E3</color>
+    <color name="click_on_burgundy">#FAF6F2</color>
+</resources>

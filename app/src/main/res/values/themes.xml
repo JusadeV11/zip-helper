@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Click" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/click_burgundy</item>
+        <item name="colorOnPrimary">@color/click_on_burgundy</item>
+        <item name="colorSecondary">@color/click_umber</item>
+        <item name="colorOnSecondary">@color/click_on_burgundy</item>
+        <item name="android:colorBackground">@color/click_alabaster</item>
+        <item name="colorSurface">@color/click_surface_card</item>
+        <item name="colorOnSurface">@color/click_ink_primary</item>
+        <item name="android:statusBarColor">@color/click_alabaster</item>
+        <item name="android:navigationBarColor">@color/click_alabaster</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

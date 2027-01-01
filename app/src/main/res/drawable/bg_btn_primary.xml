@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Concentric Inner Primary Button: R_inner = 12dp -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#33FAF6F2">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/click_burgundy" />
+            <corners android:radius="12dp" />
+        </shape>
+    </item>
+</ripple>

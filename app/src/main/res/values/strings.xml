@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Click</string>
+    <string name="accessibility_service_label">Click Screen Agent</string>
+    <string name="voice_assistant_label">Click Voice Assistant</string>
+    <string name="accessibility_service_description">Allows Click to view visible screen content and perform taps, scrolls, and typing to complete your spoken commands.</string>
+</resources>

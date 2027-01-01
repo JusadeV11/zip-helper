@@ -1,0 +1,4 @@
+-keep class com.click.agent.AgentAction { *; }
+-keep class com.click.agent.UiNodeSnapshot { *; }
+-keepattributes Signature
+-keepattributes *Annotation*
