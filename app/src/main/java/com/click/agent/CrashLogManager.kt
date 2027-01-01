@@ -23,7 +23,7 @@ object CrashLogManager {
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             val sw = StringWriter()
             throwable.printStackTrace(PrintWriter(sw))
-            log(appContext, "CRASH [${thread.name}]: ${throwable.message}
+            log(appContext, "CRASH [${thread.name}]: ${throwable.message}\n$sw")
 $sw")
             defaultHandler?.uncaughtException(thread, throwable)
         }
@@ -38,7 +38,7 @@ $sw")
                 file.writeText(tail)
             }
             val ts = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
-            file.appendText("[$ts] $message
+            file.appendText("[$ts] $message\n")
 ")
         } catch (_: Exception) {}
     }
